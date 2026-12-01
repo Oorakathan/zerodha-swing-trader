@@ -15,9 +15,9 @@ logger = logging.getLogger(__name__)
 SIGNAL_BADGES = {
     "STRONG_BUY": "🟢 STRONG BUY",
     "BUY_WATCH": "🟡 BUY WATCH",
-    "EXIT_WARNING": "🟠 EXIT / PROFIT WARNING",
-    "HIGH_RISK_ALERT": "🔴 HIGH RISK ALERT",
-    "NO_BUY_RISK_BLOCK": "⛔ BUY BLOCKED (HIGH RISK)",
+    "EXIT_WARNING": "🟠 EXIT WARNING",
+    "HIGH_RISK_ALERT": "🔴 HIGH RISK",
+    "NO_BUY_RISK_BLOCK": "⛔ BUY BLOCKED",
     "HOLD": "⚪ HOLD",
 }
 
@@ -27,30 +27,48 @@ def format_decision_html(decision: EvaluatedDecision) -> str:
     sym = html.escape(decision.symbol)
     comp = html.escape(decision.company_name)
 
-    lines = [
-        f"<b>{badge}: {sym}</b> ({comp})",
-        f"<b>LTP:</b> ₹{decision.close_price:.2f} | <b>Tech:</b> {html.escape(decision.technical_setup)}",
-        f"<b>Fundamentals:</b> {html.escape(decision.fundamental_health)} | <b>News Risk:</b> {html.escape(decision.risk_level)} ({decision.sentiment_score:+.2f})",
+    blocks: list[str] = [
+        f"<b>{badge} — {sym}</b>\n<i>{comp}</i>",
+        (
+            f"<b>Price:</b> ₹{decision.close_price:,.2f}  |  <b>Tech:</b> {html.escape(decision.technical_setup)}\n"
+            f"<b>Fund:</b> {html.escape(decision.fundamental_health)}  |  "
+            f"<b>Risk:</b> {html.escape(decision.risk_level)} ({decision.sentiment_score:+.2f})"
+        ),
     ]
 
     if decision.is_held:
         pnl_str = f" ({decision.pnl_pct:+.2f}%)" if decision.pnl_pct is not None else ""
-        lines.append(
-            f"<b>Zerodha CNC Holding:</b> {decision.held_qty} qty @ ₹{decision.avg_buy_price:.2f}{pnl_str}"
+        blocks.append(
+            f"<b>Held:</b> {decision.held_qty} qty @ ₹{decision.avg_buy_price:,.2f}{pnl_str}"
         )
 
     if decision.stop_loss is not None and decision.target_price is not None:
-        lines.append(
-            f"<b>Swing Plan:</b> Entry ₹{decision.close_price:.2f} | SL ₹{decision.stop_loss:.2f} | Target ₹{decision.target_price:.2f}"
+        blocks.append(
+            f"<b>Plan:</b> Entry ₹{decision.close_price:,.2f}\n"
+            f"SL ₹{decision.stop_loss:,.2f}  |  Target ₹{decision.target_price:,.2f}"
         )
 
-    lines.append(f"\n<b>AI Risk &amp; Catalyst Check:</b>\n{html.escape(decision.llm_summary)}")
+    summary = decision.llm_summary.strip()
+    if len(summary) > 280:
+        summary = summary[:277].rstrip() + "..."
+    blocks.append(f"<b>Summary:</b>\n{html.escape(summary)}")
 
-    if decision.reasons:
-        bullet_lines = "\n".join(f"• {html.escape(r)}" for r in decision.reasons[:4])
-        lines.append(f"\n<b>Key Factors:</b>\n{bullet_lines}")
+    # Keep max 2 concise unique reasons so cards stay compact
+    seen: set[str] = set()
+    clean_reasons: list[str] = []
+    for r in decision.reasons:
+        key = r.split(":", 1)[-1].strip().lower()
+        if key not in seen:
+            seen.add(key)
+            clean_reasons.append(r)
+        if len(clean_reasons) == 2:
+            break
 
-    return "\n".join(lines)
+    if clean_reasons:
+        lines = "\n".join(f"• {html.escape(r)}" for r in clean_reasons)
+        blocks.append(f"<b>Key Factors:</b>\n{lines}")
+
+    return "\n\n".join(blocks)
 
 
 class TelegramAlertClient:

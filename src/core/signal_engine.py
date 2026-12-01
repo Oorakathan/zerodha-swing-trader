@@ -88,6 +88,17 @@ def evaluate_stock_decision(
             reasons.insert(0, "BR-001 BUY BLOCKED: Weak fundamental health overrides bullish setup.")
         else:
             final_signal = "HOLD"
+    else:
+        # Normal non-high-risk flow
+        if tech.setup_type in ("EXIT_WARNING", "PROFIT_TAKE") and item.is_held:
+            final_signal = "EXIT_WARNING"
+        elif tech.setup_type == "BULLISH_ENTRY":
+            if fund.health_status == "STRONG" and llm_risk.sentiment_score >= 0.1 and llm_risk.risk_level == "LOW":
+                final_signal = "STRONG_BUY"
+            else:
+                final_signal = "BUY_WATCH"
+        else:
+            final_signal = "HOLD"
 
     actionable_signals = {"STRONG_BUY", "BUY_WATCH", "EXIT_WARNING", "HIGH_RISK_ALERT"}
     should_alert = final_signal in actionable_signals

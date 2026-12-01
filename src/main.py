@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+from src.alerts.telegram_commands import TelegramCommandListener, save_price_snapshot
 import argparse
 import logging
 import time
@@ -113,6 +113,7 @@ def run_scan_cycle(mode: str = "intraday", dry_run_override: bool | None = None)
                 cfg=cfg.strategy,
                 is_held=item.is_held,
             )
+            save_price_snapshot(db, tech)
 
             # B. Fundamentals & Official BSE Corporate Filings
             fund = get_fundamentals(
@@ -193,11 +194,11 @@ def run_scan_cycle(mode: str = "intraday", dry_run_override: bool | None = None)
             holding_tag = ""
             if item.is_held and item.avg_buy_price > 0:
                 pnl_pct = ((tech.close_price - item.avg_buy_price) / item.avg_buy_price) * 100.0
-                holding_tag = f" | <b>Held:</b> {item.held_qty} @ ₹{item.avg_buy_price:.2f} ({pnl_pct:+.2f}%)"
+                holding_tag = f"  •  {item.held_qty} qty ({pnl_pct:+.1f}%)"
 
             digest_lines.append(
-                f"• <b>{item.symbol}</b>: ₹{tech.close_price:.2f} | {decision.final_signal} "
-                f"(RSI {tech.rsi_14:.1f}, Risk {llm_risk.risk_level}){holding_tag}"
+                f"<b>{item.symbol}</b> — ₹{tech.close_price:,.2f}  |  {decision.final_signal}\n"
+                f"RSI {tech.rsi_14:.1f}  •  Risk {llm_risk.risk_level}{holding_tag}"
             )
 
         except Exception as ticker_exc:
@@ -205,10 +206,10 @@ def run_scan_cycle(mode: str = "intraday", dry_run_override: bool | None = None)
             logger.exception("Isolated failure processing ticker %s: %s", item.symbol, ticker_exc)
 
     if mode == "post_market" and digest_lines:
-        today_str = datetime.now(IST).strftime("%d %b %Y")
-        telegram.send_text(
-            f"📊 <b>EOD Watchlist Digest ({today_str})</b>\n\n" + "\n".join(digest_lines)
-        )
+     today_str = datetime.now(IST).strftime("%d %b %Y")
+     telegram.send_text(
+         f"<b>📊 EOD Digest — {today_str}</b>\n\n" + "\n\n".join(digest_lines)
+     )
 
     elapsed = time.perf_counter() - start_ts
     logger.info("=== Completed Cycle [mode=%s] in %.2fs ===", mode, elapsed)
@@ -272,11 +273,14 @@ def main() -> None:
         id="post_market_digest",
     )
 
-    logger.info("KiteSwing Sentinel scheduler started (IST). Press Ctrl+C to stop.")
+    cmd_listener = TelegramCommandListener(DatabaseManager(), secrets)
+    cmd_listener.start()
+    logger.info("KiteSwing Sentinel scheduler + Telegram bot started (IST). Press Ctrl+C to stop.")
     try:
         scheduler.start()
     except (KeyboardInterrupt, SystemExit):
-        logger.info("KiteSwing Sentinel scheduler stopped.")
+        cmd_listener.stop()
+        logger.info("KiteSwing Sentinel stopped.")
 
 
 if __name__ == "__main__":
