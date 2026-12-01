@@ -1,0 +1,16 @@
+[Unit]
+Description=KiteSwing Sentinel Stock Monitoring & Alert Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/kiteswing-sentinel
+EnvironmentFile=/home/ubuntu/kiteswing-sentinel/.env
+ExecStart=/home/ubuntu/kiteswing-sentinel/.venv/bin/python -m src.main
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,40 @@
+app:
+  name: "KiteSwing Sentinel"
+  timezone: "Asia/Kolkata"
+  dry_run: true
+  log_level: "INFO"
+
+schedule:
+  pre_market_time: "08:45"
+  market_open_time: "09:30"
+  market_close_time: "15:30"
+  intraday_interval_minutes: 30
+  post_market_time: "18:30"
+
+llm:
+  # Easily swap provider ('gemini' or 'ollama') and model IDs without touching Python code
+  provider: "gemini"
+  primary_model: "gemini-3.8-flash"
+  fallback_model: "gemini-3.5-flash-lite"
+  ollama_base_url: "http://localhost:11434"
+  ollama_model: "qwen2.5:3b"
+  timeout_seconds: 20
+  max_retries: 2
+
+strategy:
+  ema_fast: 20
+  ema_mid: 50
+  ema_slow: 200
+  rsi_period: 14
+  rsi_entry_min: 40.0
+  rsi_entry_max: 62.0
+  adx_min_trend: 20.0
+  atr_period: 14
+  atr_sl_multiplier: 1.5
+  atr_target_multiplier: 3.0
+  volume_spike_multiplier: 1.2
+
+alerts:
+  buy_cooldown_hours: 24
+  risk_cooldown_hours: 4
+  price_move_retrigger_pct: 3.0

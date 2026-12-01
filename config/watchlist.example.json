@@ -1,0 +1,25 @@
+{
+  "watchlist": [
+    {
+      "symbol": "INFY",
+      "company_name": "Infosys Limited",
+      "bse_code": "500209",
+      "sector": "IT",
+      "active": true
+    },
+    {
+      "symbol": "TATAMOTORS",
+      "company_name": "Tata Motors Limited",
+      "bse_code": "500570",
+      "sector": "Auto",
+      "active": true
+    },
+    {
+      "symbol": "BEL",
+      "company_name": "Bharat Electronics Limited",
+      "bse_code": "500049",
+      "sector": "Defence",
+      "active": true
+    }
+  ]
+}
