@@ -490,32 +490,42 @@ class TelegramCommandListener:
         base_url = f"https://api.telegram.org/bot{token}"
         offset = 0
 
-        # Ensure no stale webhook blocks getUpdates (prevents 409 Conflict)
-        try:
-            httpx.post(f"{base_url}/deleteWebhook", timeout=10.0)
-        except Exception:
-            pass
-
-        while not self._stop_event.is_set():
+        with httpx.Client(timeout=httpx.Timeout(30.0, connect=5.0)) as client:
             try:
-                resp = httpx.get(
-                    f"{base_url}/getUpdates",
-                    params={"timeout": 25, "offset": offset, "allowed_updates": '["message"]'},
-                    timeout=35.0,
-                )
-                resp.raise_for_status()
-                updates = resp.json().get("result", [])
-                for upd in updates:
-                    offset = int(upd["update_id"]) + 1
-                    msg = upd.get("message") or {}
-                    text = msg.get("text")
-                    chat_id = str((msg.get("chat") or {}).get("id", ""))
-                    if text and chat_id:
+                client.post(f"{base_url}/deleteWebhook")
+            except Exception as exc:
+                logger.warning("deleteWebhook failed: %s", exc)
+
+            logger.info("Telegram polling loop active (authorized chat_id=%s).", self.secrets.telegram_chat_id)
+
+            while not self._stop_event.is_set():
+                try:
+                    resp = client.get(
+                        f"{base_url}/getUpdates",
+                        params={"timeout": 20, "offset": offset},
+                    )
+                    resp.raise_for_status()
+                    updates = resp.json().get("result", [])
+                    for upd in updates:
+                        offset = int(upd["update_id"]) + 1
+                        msg = upd.get("message") or upd.get("channel_post") or {}
+                        text = msg.get("text")
+                        chat_id = str((msg.get("chat") or {}).get("id", ""))
+                        if not text:
+                            continue
+                        logger.info("Telegram cmd received from chat_id=%s: %s", chat_id, text)
+                        if chat_id.strip() != str(self.secrets.telegram_chat_id).strip():
+                            logger.warning(
+                                "Ignored command from unauthorized chat_id=%s (expected %s)",
+                                chat_id,
+                                self.secrets.telegram_chat_id,
+                            )
+                            continue
                         reply = self.handler.handle_command(chat_id, text)
                         if reply:
                             self.sender.send_text(reply)
-            except Exception as exc:
-                if self._stop_event.is_set():
-                    break
-                logger.warning("Telegram poll hiccup: %s", exc)
-                time.sleep(5.0)
+                except Exception as exc:
+                    if self._stop_event.is_set():
+                        break
+                    logger.warning("Telegram poll hiccup: %s", exc)
+                    time.sleep(3.0)

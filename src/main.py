@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from zoneinfo import ZoneInfo
+import signal
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -273,8 +274,20 @@ def main() -> None:
         id="post_market_digest",
     )
 
+
     cmd_listener = TelegramCommandListener(DatabaseManager(), secrets)
     cmd_listener.start()
+
+    def _handle_stop(signum, frame):
+        cmd_listener.stop()
+        if scheduler.running:
+            scheduler.shutdown(wait=False)
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGINT, _handle_stop)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, _handle_stop)
+
     logger.info("KiteSwing Sentinel scheduler + Telegram bot started (IST). Press Ctrl+C to stop.")
     try:
         scheduler.start()
